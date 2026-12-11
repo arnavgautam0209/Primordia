@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Primordia</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #10120f;
+      --panel: #1a1e18;
+      --ink: #e7ecdf;
+      --muted: #a3aa98;
+      --line: #2c3328;
+      --accent: #e0a15a;
+      --food: #8fd16a;
+      --danger: #d86b4a;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(1200px 500px at 10% -10%, rgba(224, 161, 90, 0.08), transparent 50%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+    }
+
+    body { padding: 24px 24px 48px; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      align-items: flex-end;
+      max-width: 1560px;
+      margin: 0 auto 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: Palatino, "Iowan Old Style", "Palatino Linotype", serif;
+      font-weight: 500;
+      font-size: 40px;
+      letter-spacing: -0.03em;
+    }
+
+    header p { margin: 5px 0 0; color: var(--muted); max-width: 46ch; line-height: 1.4; }
+
+    .status-pill {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 999px;
+      padding: 7px 14px;
+      color: var(--accent);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* ── Top layout: canvas + right sidebar ── */
+    .top-layout {
+      max-width: 1560px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .stage {
+      position: relative;
+      background: #0c0e0c;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .hud {
+      position: absolute;
+      top: 10px; left: 12px;
+      margin: 0;
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+      white-space: pre-line;
+      pointer-events: none;
+      text-shadow: 0 1px 2px rgba(0,0,0,.85);
+    }
+
+    .extinct {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 14px;
+      background: rgba(8,10,8,.78);
+    }
+    .extinct[hidden] { display: none; }
+    .extinct p { margin: 0; font-family: Palatino, serif; font-size: 32px; }
+
+    canvas#world { display: block; width: 100%; height: auto; aspect-ratio: 1200/800; }
+
+    /* ── Sidebar ── */
+    aside {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .section-title {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+
+    .row { display: flex; gap: 7px; }
+
+    button, input { font: inherit; color: inherit; }
+
+    button {
+      flex: 1;
+      background: #262c24;
+      border: 1px solid #3a4236;
+      border-radius: 9px;
+      padding: 8px 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button:hover { border-color: var(--accent); }
+
+    #play {
+      background: var(--accent);
+      color: #23180d;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    #extinct-reset {
+      flex: none; min-width: 120px;
+      background: var(--danger); color: #23140f;
+      border-color: transparent; font-weight: 600;
+    }
+
+    label {
+      display: flex; flex-direction: column; gap: 5px;
+      color: var(--muted); font-size: 11px;
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+
+    input[type="number"] {
+      background: #10140f; border: 1px solid var(--line);
+      border-radius: 9px; padding: 7px 10px;
+      letter-spacing: 0; text-transform: none; font-size: 15px;
+    }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    .label-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+    }
+    .label-val { font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
+
+    .stats-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+    }
+    .stat {
+      background: #121612; border-radius: 11px; padding: 9px 11px;
+    }
+    .stat span { display: block; color: var(--muted); font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; }
+    .stat strong { display: block; margin-top: 3px; font-size: 20px; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    .legend { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .swatch { height: 8px; border-radius: 999px; margin: 5px 0 10px; }
+    .speed-swatch { background: linear-gradient(90deg, hsl(208,68%,62%), hsl(0,68%,58%)); }
+    .size-swatch  { background: linear-gradient(90deg, hsl(30,20%,74%), hsl(30,20%,34%)); }
+
+    .keys { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    kbd { font-family: inherit; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--ink); }
+
+    /* ── Inspector ── */
+    #inspector {
+      background: #101410;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.6;
+      font-variant-numeric: tabular-nums;
+      min-height: 60px;
+      color: var(--muted);
+    }
+    #inspector strong { color: var(--ink); }
+    #inspector .trait-row { display: flex; justify-content: space-between; }
+    #inspector .dead-notice { color: var(--danger); font-weight: 600; }
+
+    /* ── Charts area below top layout ── */
+    .charts-area {
+      max-width: 1560px;
+      margin: 16px auto 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+    }
+
+    .chart-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .chart-card h3 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .chart-card canvas {
+      width: 100% !important;
+      height: 180px !important;
+      aspect-ratio: unset;
+    }
+
+    @media (max-width: 1100px) {
+      .charts-area { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 800px) {
+      body { padding: 14px; }
+      .top-layout { grid-template-columns: 1fr; }
+      .charts-area { grid-template-columns: 1fr; }
+      h1 { font-size: 32px; }
+    }
+
+    .divider { border: none; border-top: 1px solid var(--line); margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Primordia</h1>
+      <p>Organisms eat, reproduce, mutate, and predate. Traits evolve under selection pressure.</p>
+    </div>
+    <div class="status-pill" id="running-label">Running</div>
+  </header>
+
+  <div class="top-layout">
+    <div class="stage">
+      <canvas id="world" width="1200" height="800" aria-label="Simulation world"></canvas>
+      <p class="hud" id="hud"></p>
+      <div id="extinct" class="extinct" hidden>
+        <p id="extinct-message"></p>
+        <button type="button" id="extinct-reset">Reset</button>
+      </div>
+    </div>
+
+    <aside>
+      <!-- Playback controls -->
+      <div>
+        <p class="section-title">Playback</p>
+        <div class="row">
+          <button type="button" id="play">Pause</button>
+          <button type="button" id="step">Step</button>
+          <button type="button" id="reset">Reset</button>
+        </div>
+      </div>
+
+      <label>
+        <div class="label-row">Speed <span class="label-val" id="speed-readout">1×</span></div>
+        <input id="speed" type="range" min="1" max="50" value="1" />
+      </label>
+
+      <button type="button" id="fast-forward">Fast-forward 1,000 ticks ⚡</button>
+
+      <label>
+        Seed
+        <input id="seed" type="number" value="1" step="1" />
+      </label>
+
+      <hr class="divider" />
+
+      <!-- Events -->
+      <div>
+        <p class="section-title">Events</p>
+        <div class="row">
+          <button type="button" id="btn-famine">🌵 Famine</button>
+          <button type="button" id="btn-boom">🌿 Boom</button>
+        </div>
+        <label style="margin-top:8px; flex-direction:row; align-items:center; gap:8px; text-transform:none; font-size:12px; color:var(--ink)">
+          <input type="checkbox" id="chk-random-events" /> Random events
+        </label>
+      </div>
+
+      <hr class="divider" />
+
+      <!-- Toggles -->
+      <div>
+        <p class="section-title">World modifiers</p>
+        <label style="flex-direction:row; align-items:center; gap:8px; text-transform:none; font-size:12px; color:var(--ink); margin-bottom:6px">
+          <input type="checkbox" id="chk-seasons" /> Seasons
+        </label>
+        <label style="flex-direction:row; align-items:center; gap:8px; text-transform:none; font-size:12px; color:var(--ink)">
+          <input type="checkbox" id="chk-biomes" /> Biomes
+        </label>
+      </div>
+
+      <hr class="divider" />
+
+      <!-- Live sliders -->
+      <div>
+        <p class="section-title">Live parameters</p>
+
+        <label>
+          <div class="label-row">Food spawn rate <span class="label-val" id="food-rate-val">2</span></div>
+          <input id="food-rate" type="range" min="0" max="20" step="0.1" value="2" />
+        </label>
+
+        <label style="margin-top:8px">
+          <div class="label-row">Max food <span class="label-val" id="max-food-val">400</span></div>
+          <input id="max-food" type="range" min="50" max="2000" step="50" value="400" />
+        </label>
+
+        <label style="margin-top:8px">
+          <div class="label-row">Mutation rate <span class="label-val" id="mut-rate-val">0.30</span></div>
+          <input id="mut-rate" type="range" min="0" max="1" step="0.01" value="0.3" />
+        </label>
+
+        <label style="margin-top:8px">
+          <div class="label-row">Mutation strength <span class="label-val" id="mut-str-val">0.10</span></div>
+          <input id="mut-str" type="range" min="0" max="1" step="0.01" value="0.1" />
+        </label>
+      </div>
+
+      <hr class="divider" />
+
+      <!-- Quick stats -->
+      <div class="stats-grid">
+        <div class="stat"><span>Tick</span><strong id="tick">0</strong></div>
+        <div class="stat"><span>Organisms</span><strong id="population">0</strong></div>
+        <div class="stat"><span>Food</span><strong id="food-count">0</strong></div>
+        <div class="stat"><span>Cap</span><strong id="food-cap">—</strong></div>
+      </div>
+
+      <hr class="divider" />
+
+      <!-- Inspector -->
+      <div>
+        <p class="section-title">Inspector <span style="font-size:10px">(click an organism)</span></p>
+        <div id="inspector">No selection</div>
+      </div>
+
+      <hr class="divider" />
+
+      <!-- Legend -->
+      <div class="legend">
+        Color → speed
+        <div class="swatch speed-swatch"></div>
+        Shade → size
+        <div class="swatch size-swatch"></div>
+        Green dots are food.
+      </div>
+
+      <p class="keys">
+        <kbd>Space</kbd> pause&nbsp; <kbd>.</kbd> step&nbsp; <kbd>R</kbd> reset
+      </p>
+
+      <hr class="divider" />
+
+      <!-- Save / Load / Export -->
+      <div>
+        <p class="section-title">Data</p>
+        <div class="row" style="flex-wrap:wrap; gap:6px">
+          <button type="button" id="btn-save">💾 Save</button>
+          <button type="button" id="btn-export-csv">📊 CSV</button>
+        </div>
+        <label style="margin-top:8px; font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em">
+          Load save
+          <input type="file" id="input-load" accept=".json" style="margin-top:4px; font-size:11px; color:var(--ink)" />
+        </label>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-area">
+    <div class="chart-card">
+      <h3>Population &amp; Food</h3>
+      <canvas id="chart-pop"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Avg traits (normalised 0–1)</h3>
+      <canvas id="chart-traits"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Histograms (current)</h3>
+      <canvas id="chart-hist"></canvas>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
