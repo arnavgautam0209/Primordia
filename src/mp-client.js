@@ -147,18 +147,52 @@ socket.on('match_start', () => {
 
 // Map from id → prev org, rebuilt once when a new snapshot arrives
 let prevMap = new Map();
+let _snapCount = 0;
 
 socket.on('snap', (buf) => {
-  // Build prev map from current snapshot before replacing it
+  let ab;
+  if (buf instanceof ArrayBuffer) {
+    ab = buf;
+  } else if (buf?.buffer instanceof ArrayBuffer) {
+    // Node Buffer or typed array delivered by Socket.IO
+    ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  } else {
+    console.error('[snap] unexpected type:', buf?.constructor?.name, buf);
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = parseSnapshot(ab);
+  } catch (e) {
+    console.error('[parseSnapshot]', e, 'bufType:', buf?.constructor?.name, 'byteLength:', ab?.byteLength);
+    return;
+  }
+
+  _snapCount++;
+  if (_snapCount === 1 || _snapCount % 100 === 0) {
+    console.log('[snap]', buf?.constructor?.name, ab.byteLength, 'orgs:', parsed.orgs.length, 'count:', _snapCount);
+  }
+
   if (currSnap) {
     prevMap = new Map(currSnap.orgs.map(o => [o.id, o]));
   }
   prevTime = currTime;
-  currSnap = parseSnapshot(buf);
+  currSnap = parsed;
   currTime = performance.now();
 });
 
-socket.on('extinction', ({ name, tick }) => {
+socket.on('server_error', ({ message }) => {
+  console.error('[server_error]', message);
+});
+
+socket.on('connect_error', (err) => {
+  console.error('[connect_error]', err.message);
+});
+
+socket.on('disconnect', (reason) => {
+  console.error('[disconnect]', reason);
+});
   const el = document.getElementById('ext-list');
   const div = document.createElement('div');
   div.textContent = `💀 ${name} @ tick ${tick}`;
@@ -314,6 +348,8 @@ function renderEndScreen(result) {
       });
     }
   }
+  // Trait table
+  const tbody = document.getElementById('end-traits');
   tbody.innerHTML = '';
   for (const id of sorted) {
     const p = playerRegistry.get(id);

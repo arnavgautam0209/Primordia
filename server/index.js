@@ -8,6 +8,7 @@ import { Server as IOServer } from 'socket.io';
 import { CONFIG, MP_CONFIG_OVERRIDES } from '../src/config.js';
 import { World } from '../src/world.js';
 import { createRng } from '../src/random.js';
+import { Organism as _Organism } from '../src/organism.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -144,35 +145,44 @@ class Room {
 
     // Tick loop
     this.tickInterval = setInterval(() => this._tick(), 1000 / TICK_RATE);
+    console.log('[startMatch] organisms spawned:', this.world.organisms.length);
   }
 
   _tick() {
     if (!this.world || this.state !== 'running') return;
-    this.world.tick();
-    this.tickCount++;
+    try {
+      this.world.tick();
+      this.tickCount++;
 
-    // Check extinctions
-    this._checkExtinctions();
+      // Check extinctions
+      this._checkExtinctions();
 
-    // Sample population history every 100 ticks
-    if (this.tickCount % 100 === 0) {
-      const counts = {};
-      for (const org of this.world.organisms) counts[org.speciesId] = (counts[org.speciesId] || 0) + 1;
-      this.popHistory.push({ tick: this.tickCount, counts });
-    }
+      // Sample population history every 100 ticks
+      if (this.tickCount % 100 === 0) {
+        const counts = {};
+        for (const org of this.world.organisms) counts[org.speciesId] = (counts[org.speciesId] || 0) + 1;
+        this.popHistory.push({ tick: this.tickCount, counts });
+      }
 
-    // Check win condition
-    const alive = this._aliveSpecies();
-    const timeUp = this.tickCount >= MATCH_TICKS;
-    if (alive.length <= 1 || timeUp) {
-      this._endMatch(alive, timeUp);
-      return;
-    }
+      // Check win condition
+      const alive = this._aliveSpecies();
+      const timeUp = this.tickCount >= MATCH_TICKS;
+      if (alive.length <= 1 || timeUp) {
+        this._endMatch(alive, timeUp);
+        return;
+      }
 
-    // Broadcast snapshot every other tick (10/s)
-    if (this.tickCount % 2 === 0) {
-      const snap = buildSnapshot(this.world, this.tickCount);
-      io.to(this.code).emit('snap', snap);
+      // Broadcast snapshot every other tick (10/s)
+      if (this.tickCount % 2 === 0) {
+        const snap = buildSnapshot(this.world, this.tickCount);
+        io.to(this.code).emit('snap', snap);
+      }
+    } catch (e) {
+      console.error('[tick] error in room', this.code, e);
+      clearInterval(this.tickInterval);
+      this.tickInterval = null;
+      this.state = 'ended';
+      io.to(this.code).emit('server_error', { message: String(e) });
     }
   }
 
@@ -342,8 +352,6 @@ function computeEndTraits(world, players) {
 }
 
 // ── Socket handlers ──────────────────────────────────────────────────────────
-let _Organism; // set lazily below
-import('../src/organism.js').then(m => { _Organism = m.Organism; });
 
 io.on('connection', (socket) => {
   let myRoom = null;
